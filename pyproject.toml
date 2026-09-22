@@ -1,0 +1,20 @@
+[project]
+name = "credit-risk-platform"
+version = "0.1.0"
+description = "Credit risk and IFRS 9 portfolio project"
+requires-python = ">=3.11"
+dependencies = [
+  "pandas>=2.2",
+  "numpy>=1.26",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "scikit-learn>=1.5",
+  "faker>=30.0",
+  "joblib>=1.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

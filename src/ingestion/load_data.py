@@ -7,6 +7,14 @@ from src.common import PROJECT_ROOT, RAW_DIR, engine
 
 SCHEMA_FILE = PROJECT_ROOT / "sql" / "schema" / "001_create_schema.sql"
 
+# PostgreSQL rejects text in DATE and TIMESTAMP columns, so parse them on read.
+DATE_COLUMNS = {
+    "customers": ["birth_date", "created_at"],
+    "loans": ["origination_date"],
+    "payments": ["payment_date"],
+    "defaults": ["default_date"],
+}
+
 
 def apply_schema(conn) -> None:
     sql = SCHEMA_FILE.read_text(encoding="utf-8")
@@ -26,7 +34,7 @@ def main() -> None:
         path = RAW_DIR / f"{table}.csv"
         if not path.exists():
             raise FileNotFoundError(f"Missing {path}. Run the generator first.")
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, parse_dates=DATE_COLUMNS[table])
         if "default_flag" in df.columns:
             df["default_flag"] = df["default_flag"].astype(str).str.lower().map({"true": True, "false": False})
         df.to_sql(table, eng, schema="raw", if_exists="append", index=False, method="multi", chunksize=5_000)

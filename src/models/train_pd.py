@@ -19,6 +19,8 @@ NUMERIC = [
     "missed_payments_obs_6m", "payments_30plus_dpd_obs_6m",
 ]
 CATEGORICAL = ["loan_type", "region"]
+# Same PD that moves a loan to stage 2 in src/risk/ifrs9.py. Not tuned on the test set.
+CUTOFF = 0.10
 
 
 def main() -> None:
@@ -40,11 +42,11 @@ def main() -> None:
     )
     model = Pipeline([
         ("prep", prep),
-        ("model", LogisticRegression(max_iter=2_000, class_weight="balanced")),
+        ("model", LogisticRegression(max_iter=2_000)),
     ])
     model.fit(X_train, y_train)
     prob = model.predict_proba(X_test)[:, 1]
-    pred = (prob >= 0.5).astype(int)
+    pred = (prob >= CUTOFF).astype(int)
 
     print(f"ROC-AUC:   {roc_auc_score(y_test, prob):.3f}")
     print(f"Brier:     {brier_score_loss(y_test, prob):.3f}")
@@ -60,7 +62,12 @@ def main() -> None:
     joblib.dump(model, MODEL_DIR / "pd_logistic.joblib")
 
     all_prob = model.predict_proba(X)[:, 1]
-    scores = pd.DataFrame({"loan_id": df["loan_id"], "pd": all_prob, "model_version": "pd_logistic_v1"})
+    # Expected loss multiplies by PD, so the average PD must match the default rate.
+    print(f"Mean PD:   {all_prob.mean():.3f} (default rate {y.mean():.3f})")
+    if abs(all_prob.mean() - y.mean()) > 0.01:
+        raise ValueError("PD values do not match the default rate")
+
+    scores = pd.DataFrame({"loan_id": df["loan_id"], "pd": all_prob, "model_version": "pd_logistic_v2"})
     scores.to_sql("pd_scores", eng, schema="risk", if_exists="replace", index=False)
     print(f"saved model and risk.pd_scores ({len(scores):,} rows)")
 

@@ -1,0 +1,33 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: risk
+          POSTGRES_PASSWORD: risk
+          POSTGRES_DB: credit_risk
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U risk -d credit_risk"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
+      - run: bash scripts/run_v1.sh
+      - name: Run the SQL reports
+        env:
+          PGPASSWORD: risk
+        run: |
+          for f in portfolio_analysis vintage_analysis; do
+            psql -h localhost -p 5433 -U risk -d credit_risk -v ON_ERROR_STOP=1 -f sql/analytics/$f.sql
+          done
